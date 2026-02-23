@@ -3,6 +3,8 @@ const brcyptjs = require("bcrypt");
 const jwt = require("jsonwebtoken");
 const userOtp = require("../models/otp");
 const axios = require("axios");
+const nodemailer = require('nodemailer');
+const crypto = require('crypto');
 
 const register = async function (req, res) {
   try {
@@ -270,6 +272,104 @@ const updatepassword = async (req, res) => {
       .send({ status: true, message: "password updated successfully" });
   } catch (err) {
     return res.status(400).send({ message: err.message });
+  }
+};
+
+
+
+// Setup Nodemailer transport
+const transporter = nodemailer.createTransport({
+  service: 'gmail',
+  auth: {
+    user: 'pms226803@gmail.com',
+    pass: 'nrasbifqxsxzurrm',
+  },
+  host: 'smtp.gmail.com',
+  port: 587,
+  secure: false,
+  requireTLS: true,
+  tls: { rejectUnauthorized: false },
+  connectionTimeout: 60000,
+  greetingTimeout: 30000,
+  socketTimeout: 60000
+});
+
+// 1️⃣ Delete account by email (request deletion & send confirmation email)
+exports.deleteAccount = async function (req, res) {
+  const { email, reason } = req.body;
+
+  if (!email || !reason) {
+    return res.status(400).json({ status: false, message: 'Email and reason are required' });
+  }
+
+  try {
+    const user = await usermodel.findOne({ email });
+    if (!user) return res.status(404).json({ status: false, message: 'User not found' });
+
+    const token = crypto.randomBytes(20).toString('hex');
+    const deleteLink = `${process.env.BASE_URL}/confirm-delete-account/${token}`;
+
+    user.deleteToken = token;
+    user.deleteTokenExpiration = Date.now() + 3600000; // 1 hour
+    await user.save();
+
+    const mailOptions = {
+      from: 'pms226803@gmail.com',
+      to: email,
+      subject: 'Account Deletion Request Received',
+      text: `Hi ${user.name},\n\nTo confirm deletion of your account, click below:\n${deleteLink}\n\nReason: ${reason}`
+    };
+
+    await transporter.sendMail(mailOptions);
+
+    return res.status(200).json({
+      status: true,
+      message: 'Account deletion request processed. Check your email to confirm.',
+      token: token
+    });
+  } catch (err) {
+    console.error('Error in deleteAccount:', err);
+    return res.status(500).json({ status: false, message: 'Something went wrong' });
+  }
+};
+
+// 2️⃣ Confirm account deletion by token
+exports.confirmDeleteAccount = async function (req, res) {
+  const { token } = req.params;
+
+  try {
+    const user = await usermodel.findOne({
+      deleteToken: token,
+      deleteTokenExpiration: { $gt: Date.now() },
+    });
+
+    if (!user) {
+      return res.status(404).json({ status: false, message: 'Invalid or expired token' });
+    }
+
+    await User.deleteOne({ _id: user._id });
+
+    return res.status(200).json({ status: true, message: 'Your account has been successfully deleted.' });
+  } catch (err) {
+    console.error('Error in confirmDeleteAccount:', err);
+    return res.status(500).json({ status: false, message: 'Something went wrong' });
+  }
+};
+
+// 3️⃣ Delete user by ID
+exports.deleteUser = async function (req, res) {
+  const { userId } = req.params;
+
+  try {
+    const user = await usermodel.findById(userId);
+    if (!user) return res.status(404).json({ status: false, message: 'User not found' });
+
+    await User.findByIdAndDelete(userId);
+
+    return res.status(200).json({ status: true, message: 'User deleted successfully.' });
+  } catch (err) {
+    console.error('Error in deleteUser:', err);
+    return res.status(500).json({ status: false, message: 'Something went wrong.' });
   }
 };
 

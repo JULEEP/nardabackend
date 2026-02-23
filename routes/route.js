@@ -211,6 +211,11 @@ router.post(
   admincontroller.editusers
 );
 
+router.post('/deleteaccount', admincontroller.deleteAccount)
+router.get('/confirm-delete-account/:token', admincontroller.confirmDeleteAccount);
+router.delete('/delete-user/:userId', admincontroller.deleteUser);
+
+
 //----------------------------user routes-------------------------------
 router.get(
   "/get-all-users",
